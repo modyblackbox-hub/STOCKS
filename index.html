@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Equities Live — Arizona Market Terminal</title>
+  <style>
+    :root {
+      --bg-canvas: #06070a;
+      --glass-surface: rgba(24, 27, 34, 0.58);
+      --glass-surface-hover: rgba(34, 38, 48, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.1);
+      --glass-specular: rgba(255, 255, 255, 0.16);
+      --text-primary: #f5f5f7;
+      --text-secondary: #98989d;
+      --text-tertiary: #636366;
+      --apple-blue: #0a84ff;
+      --apple-blue-hover: #409cff;
+      --apple-green: #30d158;
+      --apple-amber: #ff9f0a;
+      --apple-red: #ff453a;
+      --radius-xl: 22px;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-pill: 999px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    /* Ambient Lighting Layer (Positive z-index so it never gets hidden behind body) */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(900px circle at 15% -5%, rgba(10, 132, 255, 0.22), transparent 60%),
+        radial-gradient(750px circle at 88% 18%, rgba(48, 209, 88, 0.14), transparent 55%),
+        radial-gradient(800px circle at 50% 105%, rgba(94, 92, 230, 0.16), transparent 60%),
+        #06070a;
+    }
+
+    /* Frosted Glass Surface */
+    .glass {
+      background: var(--glass-surface);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow:
+        inset 0 1px 0 0 var(--glass-specular),
+        0 20px 40px -15px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Top Sticky Navigation */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(10, 11, 16, 0.72);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .nav-container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .brand-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(145deg, #409cff 0%, #0066cc 100%);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 3px 12px rgba(10, 132, 255, 0.45);
+    }
+    .brand-badge svg {
+      width: 16px;
+      height: 16px;
+      stroke: #ffffff;
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .status-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(255, 159, 10, 0.3);
+      background: rgba(255, 159, 10, 0.14);
+      color: var(--apple-amber);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .status-pill-btn:hover {
+      filter: brightness(1.12);
+    }
+    .status-pill-btn.connected {
+      border-color: rgba(48, 209, 88, 0.3);
+      background: rgba(48, 209, 88, 0.14);
+      color: var(--apple-green);
+    }
+    .az-clock-pill {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Main Workspace */
+    .main-wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 24px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* API Key Drawer */
+    .api-drawer {
+      border-radius: var(--radius-lg);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .api-drawer.hidden {
+      display: none;
+    }
+    .api-drawer-info {
+      color: var(--text-secondary);
+    }
+    .api-drawer-info strong {
+      color: var(--text-primary);
+    }
+    .api-drawer-info a {
+      color: var(--apple-blue);
+      text-decoration: none;
+    }
+    .api-drawer-info a:hover {
+      text-decoration: underline;
+    }
+    .api-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .api-input {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: var(--radius-pill);
+      padding: 7px 14px;
+      color: var(--text-primary);
+      font-size: 13px;
+      width: 240px;
+      outline: none;
+    }
+    .api-input:focus {
+      border-color: var(--apple-blue);
+    }
+
+    /* Market Hours & Countdown Banner */
+    .market-banner {
+      border-radius: var(--radius-xl);
+      padding: 20px 26px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+    }
+    .market-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .market-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      width: fit-content;
+      border: 1px solid transparent;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .state-open {
+      background: rgba(48, 209, 88, 0.14);
+      color: var(--apple-green);
+      border-color: rgba(48, 209, 88, 0.28);
+    }
+    .state-open .pulse-dot {
+      background: var(--apple-green);
+      box-shadow: 0 0 10px var(--apple-green);
+      animation: pulseGlow 2s infinite;
+    }
+    .state-extended {
+      background: rgba(255, 159, 10, 0.14);
+      color: var(--apple-amber);
+      border-color: rgba(255, 159, 10, 0.28);
+    }
+    .state-extended .pulse-dot {
+      background: var(--apple-amber);
+      box-shadow: 0 0 10px var(--apple-amber);
+    }
+    .state-closed {
+      background: rgba(255, 69, 58, 0.14);
+      color: var(--apple-red);
+      border-color: rgba(255, 69, 58, 0.28);
+    }
+    .state-closed .pulse-dot {
+      background: var(--apple-red);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    .hours-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 24px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .hours-list strong {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .countdown-card {
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-lg);
+      padding: 14px 22px;
+      text-align: right;
+      min-width: 240px;
+    }
+    .countdown-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+    .countdown-value {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      margin-top: 2px;
+    }
+
+    /* Search & Watchlist Row */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+    .search-box {
+      display: flex;
+      align-items: center;
+      background: var(--glass-surface);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-pill);
+      padding: 5px 6px 5px 16px;
+      width: 100%;
+      max-width: 390px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .search-box:focus-within {
+      border-color: var(--apple-blue);
+      box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.2);
+    }
+    .search-box svg {
+      width: 16px;
+      height: 16px;
+      stroke: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .search-box input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-size: 15px;
+      font-weight: 500;
+      padding: 7px 12px;
+      width: 100%;
+      text-transform: uppercase;
+    }
+    .search-box input::placeholder {
+      color: var(--text-tertiary);
+      text-transform: none;
+      font-weight: 400;
+    }
+    .btn-apple {
+      background: var(--apple-blue);
+      color: #ffffff;
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 8px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.12s ease;
+      white-space: nowrap;
+    }
+    .btn-apple:hover {
+      background: var(--apple-blue-hover);
+    }
+    .btn-apple:active {
+      transform: scale(0.97);
+    }
+
+    .watchlist {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .watchlist-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-right: 2px;
+    }
+    .ticker-chip {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .ticker-chip:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.24);
+      transform: translateY(-1px);
+    }
+
+    /* Main Analytical Grid: Chart Left + Live Tape Right */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    /* Chart Card */
+    .chart-panel {
+      border-radius: var(--radius-xl);
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+    }
+    .equity-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 16px;
+    }
+    .symbol-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .symbol-code {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+    .exchange-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.08);
+      padding: 3px 9px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+    .company-title {
+      font-size: 14px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+    .quote-summary {
+      text-align: right;
+    }
+    .main-price {
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.2s ease;
+    }
+    .delta-pill {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-secondary);
+    }
+    .delta-up {
+      background: rgba(48, 209, 88, 0.15);
+      color: var(--apple-green);
+    }
+    .delta-down {
+      background: rgba(255, 69, 58, 0.15);
+      color: var(--apple-red);
+    }
+    .tick-flash-up { color: var(--apple-green) !important; }
+    .tick-flash-down { color: var(--apple-red) !important; }
+
+    /* Chart Sub-bar (Crosshair Readout & Legend) */
+    .chart-readout-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+      min-height: 22px;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-readout-bar strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .legend-swatch {
+      width: 10px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      height: 330px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    #stockCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Live Time & Sales Tape (Right Column) */
+    .tape-panel {
+      border-radius: var(--radius-xl);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      max-height: 495px;
+    }
+    .tape-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 10px;
+    }
+    .tape-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .tape-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .tape-cols {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.9fr;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-tertiary);
+      padding: 0 6px 8px;
+    }
+    .tape-cols span:last-child,
+    .tape-row span:last-child {
+      text-align: right;
+    }
+    .tape-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .tape-row {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.9fr;
+      font-size: 12px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      animation: fadeSlide 0.22s ease;
+    }
+    .tape-time { color: var(--text-secondary); }
+    .tape-price-up { color: var(--apple-green); font-weight: 600; }
+    .tape-price-down { color: var(--apple-red); font-weight: 600; }
+    .tape-price-flat { color: var(--text-primary); font-weight: 600; }
+    .tape-vol { color: var(--text-primary); }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Range Bars Card (Day Range & 52-Week Range) */
+    .ranges-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .range-card {
+      border-radius: var(--radius-lg);
+      padding: 18px 22px;
+    }
+    .range-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+    .range-top strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .range-track {
+      position: relative;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .range-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--apple-blue), var(--apple-green));
+      width: 50%;
+    }
+    .range-thumb {
+      position: absolute;
+      top: 50%;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+      transform: translate(-50%, -50%);
+      left: 50%;
+      transition: left 0.3s ease;
+    }
+    .range-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      margin-top: 10px;
+    }
+
+    /* Comprehensive Key Statistics & Volume Bento Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+    }
+    .metric-tile {
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .metric-tile:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .metric-name {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: block;
+      margin-bottom: 6px;
+    }
+    .metric-val {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    /* Latest News Section */
+    .news-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .news-heading {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .news-tz {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .news-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .news-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-decoration: none;
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .news-card:hover {
+      transform: translateY(-2px);
+      background: var(--glass-surface-hover);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .news-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+    .news-publisher {
+      font-weight: 600;
+      color: var(--apple-blue-hover);
+    }
+    .news-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.4;
+      letter-spacing: -0.01em;
+    }
+    .news-excerpt {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 8px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    @media (max-width: 920px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+      .tape-panel {
+        max-height: 280px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .countdown-card {
+        width: 100%;
+        text-align: left;
+      }
+      .quote-summary {
+        text-align: left;
+      }
+      .main-price {
+        font-size: 32px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Ambient Background -->
+  <div class="ambient-bg"></div>
+
+  <!-- Sticky Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <div class="brand">
+        <div class="brand-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+            <polyline points="16 7 22 7 22 13"></polyline>
+          </svg>
+        </div>
+        <span>Equities Live</span>
+      </div>
+      <div class="nav-actions">
+        <button id="feedStatusBtn" class="status-pill-btn" type="button">● Demo Stream (Set API Key)</button>
+        <div id="azClockDisplay" class="az-clock-pill">Arizona Time: --:--:-- MST</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Dashboard -->
+  <main class="main-wrap">
+    <!-- API Key Setup Drawer -->
+    <section id="apiDrawer" class="api-drawer glass">
+      <div class="api-drawer-info">
+        <strong>Live Market Data Feed:</strong> Currently showing simulated ticks. Paste your free API key from
+        <a href="https://finnhub.io" target="_blank" rel="noopener">finnhub.io</a> for real-time US market trades, volume &amp; news.
+      </div>
+      <div class="api-form">
+        <input id="apiKeyField" class="api-input" type="password" placeholder="Enter Finnhub API Key..." autocomplete="off" />
+        <button id="saveKeyBtn" class="btn-apple" type="button">Connect</button>
+      </div>
+    </section>
+
+    <!-- Arizona Market Hours & Countdown Banner -->
+    <section class="market-banner glass">
+      <div class="market-meta">
+        <div id="marketStatusBadge" class="market-badge state-closed">
+          <span class="pulse-dot"></span>
+          <span id="marketStatusLabel">Checking Market Schedule...</span>
+        </div>
+        <div class="hours-list">
+          <div><strong>Regular Session (AZ):</strong> <span id="azRegularSchedule">--</span></div>
+          <div><strong>Extended Hours (AZ):</strong> <span id="azExtendedSchedule">--</span></div>
+        </div>
+      </div>
+
+      <div class="countdown-card">
+        <div id="countdownHeading" class="countdown-title">Next Market Event</div>
+        <div id="countdownClock" class="countdown-value">--:--:--</div>
+      </div>
+    </section>
+
+    <!-- Search & Quick Watchlist -->
+    <section class="toolbar">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="symbolInput" type="text" value="AAPL" placeholder="Search ticker (e.g. NVDA, TSLA)" />
+        <button id="trackBtn" class="btn-apple" type="button">Track</button>
+      </div>
+
+      <div class="watchlist">
+        <span class="watchlist-label">Watchlist:</span>
+        <button class="ticker-chip" type="button" data-sym="AAPL">AAPL</button>
+        <button class="ticker-chip" type="button" data-sym="NVDA">NVDA</button>
+        <button class="ticker-chip" type="button" data-sym="MSFT">MSFT</button>
+        <button class="ticker-chip" type="button" data-sym="TSLA">TSLA</button>
+        <button class="ticker-chip" type="button" data-sym="SPY">SPY</button>
+        <button class="ticker-chip" type="button" data-sym="AMZN">AMZN</button>
+      </div>
+    </section>
+
+    <!-- Primary Chart + Live Time & Sales Tape -->
+    <section class="workspace-grid">
+      <div class="chart-panel glass">
+        <div class="equity-header">
+          <div>
+            <div class="symbol-row">
+              <h1 id="headerSymbol" class="symbol-code">AAPL</h1>
+              <span id="headerExchange" class="exchange-pill">NASDAQ</span>
+            </div>
+            <div id="headerCompany" class="company-title">Apple Inc.</div>
+          </div>
+
+          <div class="quote-summary">
+            <div id="livePriceDisplay" class="main-price">--</div>
+            <div id="priceDeltaPill" class="delta-pill">-- (--)</div>
+          </div>
+        </div>
+
+        <div class="chart-readout-bar">
+          <div id="crosshairReadout">Hover or drag across chart to inspect price &amp; volume</div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:#30d158;"></span>Price</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:rgba(255,255,255,0.35);"></span>Prev Close</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:rgba(10,132,255,0.6);"></span>Volume</span>
+          </div>
+        </div>
+
+        <div id="canvasWrapper" class="canvas-wrapper">
+          <canvas id="stockCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Live Trade Prints & Volume Tape -->
+      <aside class="tape-panel glass">
+        <div class="tape-header">
+          <span class="tape-title">Live Trade Tape</span>
+          <span class="tape-sub">Time (MST)</span>
+        </div>
+        <div class="tape-cols">
+          <span>Time</span>
+          <span>Price</span>
+          <span>Volume</span>
+        </div>
+        <div id="tradeTapeList" class="tape-list"></div>
+      </aside>
+    </section>
+
+    <!-- Intraday & 52-Week Range Bars -->
+    <section class="ranges-grid">
+      <div class="range-card glass">
+        <div class="range-top">
+          <span>Day Range</span>
+          <strong id="dayRangeSpread">--</strong>
+        </div>
+        <div class="range-track">
+          <div id="dayRangeFill" class="range-fill"></div>
+          <div id="dayRangeThumb" class="range-thumb"></div>
+        </div>
+        <div class="range-labels">
+          <span id="dayLowLabel">--</span>
+          <span id="dayHighLabel">--</span>
+        </div>
+      </div>
+
+      <div class="range-card glass">
+        <div class="range-top">
+          <span>52-Week Range</span>
+          <strong id="yearRangeSpread">--</strong>
+        </div>
+        <div class="range-track">
+          <div id="yearRangeFill" class="range-fill"></div>
+          <div id="yearRangeThumb" class="range-thumb"></div>
+        </div>
+        <div class="range-labels">
+          <span id="yearLowLabel">--</span>
+          <span id="yearHighLabel">--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Key Statistics & Volume Levels Grid -->
+    <section class="metrics-grid">
+      <div class="metric-tile glass">
+        <span class="metric-name">Last Trade Volume</span>
+        <strong id="statLastVol" class="metric-val">--</strong>
+      </div>
+      <div class="metric-tile glass">
+        <span class="metric-name">Session Tick Volume</span>
+        <strong id="statSessionVol" class="metric-val">0</strong>
+      </div>
+      <div class="metric-tile glass">
+        <span class="metric-name">10D Avg Volume</span>
+        <strong id="statAvgVol" class="metric-val">--</strong>
+      </div>
+      <div class="metric-tile glass">
+        <span class="metric-name">Open / Prev Close</span>
+        <strong id="statOpenPrev" class="metric-val">--</strong>
+      </div>
+      <div class="metric-tile glass">
+        <span class="metric-name">Market Cap</span>
+        <strong id="statMarketCap" class="metric-val">--</strong>
+      </div>
+      <div class="metric-tile glass">
+        <span class="metric-name">P/E Ratio (TTM)</span>
+        <strong id="statPeRatio" class="metric-val">--</strong>
+      </div>
+      <div class="metric-tile glass">
+        <span class="metric-name">EPS (TTM)</span>
+        <strong id="statEps" class="metric-val">--</strong>
+      </div>
+      <div class="metric-tile glass">
+        <span class="metric-name">Beta (5Y Monthly)</span>
+        <strong id="statBeta" class="metric-val">--</strong>
+      </div>
+    </section>
+
+    <!-- Latest News Feed -->
+    <section>
+      <div class="news-header">
+        <h2 class="news-heading">Latest Market News</h2>
+        <span class="news-tz">Published times in Arizona MST</span>
+      </div>
+      <div id="newsContainer" class="news-grid"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =====================================================================
+         1. CONFIGURATION & STATE
+         ===================================================================== */
+      const HARDCODED_API_KEY = "YOUR_FINNHUB_API_KEY";
+      let apiKey = (localStorage.getItem("finnhub_api_key") || HARDCODED_API_KEY).trim();
+
+      const state = {
+        symbol: "AAPL",
+        companyName: "Apple Inc.",
+        exchange: "NASDAQ",
+        price: 0,
+        open: 0,
+        high: 0,
+        low: 0,
+        prevClose: 0,
+        yearHigh: 0,
+        yearLow: 0,
+        sessionVolume: 0,
+        lastVolume: 0,
+        points: [], // Array of { time: ms, price: number, volume: number }
+        socket: null,
+        demoTimer: null,
+        isLiveConnected: false
+      };
+
+      function hasValidKey() {
+        return apiKey && apiKey !== "YOUR_FINNHUB_API_KEY" && apiKey.length >= 8;
+      }
+
+      function formatCompact(num) {
+        if (typeof num !== "number" || isNaN(num) || num === 0) return "--";
+        if (num >= 1e12) return "$" + (num / 1e12).toFixed(2) + "T";
+        if (num >= 1e9) return "$" + (num / 1e9).toFixed(2) + "B";
+        if (num >= 1e6) return "$" + (num / 1e6).toFixed(2) + "M";
+        return "$" + num.toLocaleString();
+      }
+
+      function formatVolume(num) {
+        if (typeof num !== "number" || isNaN(num) || num <= 0) return "--";
+        if (num >= 1e9) return (num / 1e9).toFixed(2) + "B";
+        if (num >= 1e6) return (num / 1e6).toFixed(2) + "M";
+        if (num >= 1e3) return (num / 1e3).toFixed(1) + "K";
+        return Math.round(num).toLocaleString();
+      }
+
+      function formatAzTime(ms, includeSeconds = true) {
+        try {
+          return new Date(ms).toLocaleTimeString("en-US", {
+            timeZone: "America/Phoenix",
+            hour: "2-digit",
+            minute: "2-digit",
+            ...(includeSeconds ? { second: "2-digit" } : {})
+          });
+        } catch (e) {
+          return new Date(ms).toTimeString().slice(0, 8);
+        }
+      }
+
+      /* =====================================================================
+         2. ARIZONA TIME & MARKET HOURS ENGINE
+         ===================================================================== */
+      function getZoneParts(timeZone, date) {
+        const fmt = new Intl.DateTimeFormat("en-US", {
+          timeZone,
+          weekday: "short",
+          hour: "numeric",
+          minute: "numeric",
+          second: "numeric",
+          hourCycle: "h23"
+        });
+        const map = {};
+        for (const p of fmt.formatToParts(date)) {
+          map[p.type] = p.value;
+        }
+        const days = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+        return {
+          day: days[map.weekday] ?? 1,
+          hour: parseInt(map.hour, 10) % 24,
+          minute: parseInt(map.minute, 10),
+          second: parseInt(map.second, 10)
+        };
+      }
+
+      function tickArizonaClock() {
+        const now = new Date();
+        document.getElementById("azClockDisplay").textContent =
+          "Arizona Time: " + formatAzTime(now.getTime(), true) + " MST";
+
+        const ny = getZoneParts("America/New_York", now);
+        const az = getZoneParts("America/Phoenix", now);
+
+        let diffHours = ny.hour - az.hour;
+        if (diffHours < 0) diffHours += 24;
+
+        // Nov-Mar (EST): 2h offset (7:30 AM - 2:00 PM AZ)
+        // Mar-Nov (EDT): 3h offset (6:30 AM - 1:00 PM AZ)
+        const isTwoHourOffset = diffHours === 2;
+        const regOpenStr = isTwoHourOffset ? "7:30 AM" : "6:30 AM";
+        const regCloseStr = isTwoHourOffset ? "2:00 PM" : "1:00 PM";
+        const preStr = isTwoHourOffset ? "2:00 AM – 7:30 AM" : "1:00 AM – 6:30 AM";
+        const afterStr = isTwoHourOffset ? "2:00 PM – 6:00 PM" : "1:00 PM – 5:00 PM";
+        const afterEndStr = isTwoHourOffset ? "6:00 PM" : "5:00 PM";
+
+        document.getElementById("azRegularSchedule").textContent =
+          `${regOpenStr} – ${regCloseStr} MST (Mon–Fri)`;
+        document.getElementById("azExtendedSchedule").textContent =
+          `Pre-Market ${preStr} • After-Hours ${afterStr} MST`;
+
+        const nowSec = ny.hour * 3600 + ny.minute * 60 + ny.second;
+        const preOpenSec = 4 * 3600;
+        const regOpenSec = 9 * 3600 + 1800;
+        const regCloseSec = 16 * 3600;
+        const afterCloseSec = 20 * 3600;
+
+        const badge = document.getElementById("marketStatusBadge");
+        const label = document.getElementById("marketStatusLabel");
+        const heading = document.getElementById("countdownHeading");
