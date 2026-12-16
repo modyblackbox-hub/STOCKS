@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Equities Live — Arizona Market Terminal</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at 15% 0%, rgba(10,132,255,.22), transparent 45%),
+                  radial-gradient(circle at 85% 12%, rgba(48,209,88,.14), transparent 42%), #090d16;
+      color: #f5f5f7;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .panel {
+      background: linear-gradient(180deg, rgba(30,36,50,.94), rgba(20,25,36,.97));
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 16px 36px rgba(0,0,0,.45);
+      border-radius: 18px;
+    }
+    .navbar {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(12,16,25,.95);
+      border-bottom: 1px solid rgba(255,255,255,.1);
+    }
+    .nav-inner, .wrap { max-width: 1160px; margin: 0 auto; padding: 14px 20px; }
+    .nav-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; }
+    .logo {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(145deg, #409cff, #0066cc);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .nav-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      font-size: 12px; font-weight: 600; padding: 6px 13px; border-radius: 999px;
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12);
+      font-variant-numeric: tabular-nums;
+    }
+    .pill-live { background: rgba(48,209,88,.15); border-color: rgba(48,209,88,.35); color: #30d158; }
+    .pill-warn { background: rgba(255,159,10,.15); border-color: rgba(255,159,10,.35); color: #ff9f0a; }
+    .wrap { display: flex; flex-direction: column; gap: 18px; padding-bottom: 56px; }
+
+    /* Market Hours & Countdown */
+    .banner { padding: 18px 22px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .04em; padding: 5px 12px; border-radius: 999px; margin-bottom: 8px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .open { background: rgba(48,209,88,.15); color: #30d158; } .open .dot { background: #30d158; box-shadow: 0 0 8px #30d158; }
+    .ext { background: rgba(255,159,10,.15); color: #ff9f0a; } .ext .dot { background: #ff9f0a; }
+    .closed { background: rgba(255,69,58,.15); color: #ff453a; } .closed .dot { background: #ff453a; }
+    .hours { font-size: 13px; color: #a1a1a6; line-height: 1.6; }
+    .hours strong { color: #f5f5f7; font-weight: 500; }
+    .cd-box {
+      background: rgba(9,13,22,.75); border: 1px solid rgba(255,255,255,.1);
+      border-radius: 14px; padding: 12px 20px; text-align: right; min-width: 225px;
+    }
+    .cd-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #a1a1a6; }
+    .cd-val { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+    /* Search & Watchlist */
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .search {
+      display: flex; align-items: center; background: rgba(24,30,42,.95);
+      border: 1px solid rgba(255,255,255,.15); border-radius: 999px; padding: 4px 5px 4px 15px; width: 100%; max-width: 360px;
+    }
+    .search input {
+      background: transparent; border: none; outline: none; color: #fff; font-size: 15px;
+      font-weight: 500; padding: 7px 10px; width: 100%; text-transform: uppercase;
+    }
+    .btn {
+      background: #0a84ff; color: #fff; border: none; border-radius: 999px;
+      padding: 8px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { background: #409cff; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chip {
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12);
+      color: #f5f5f7; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    }
+    .chip.active, .chip:hover { background: rgba(10,132,255,.26); border-color: rgba(10,132,255,.6); }
+
+    /* Chart Card */
+    .chart-card { padding: 22px 24px; }
+    .eq-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.09); margin-bottom: 12px;
+    }
+    .sym { font-size: 30px; font-weight: 700; letter-spacing: -.03em; display: inline-block; margin-right: 8px; }
+    .exch { font-size: 11px; font-weight: 600; color: #a1a1a6; background: rgba(255,255,255,.09); padding: 3px 8px; border-radius: 6px; }
+    .co-name { font-size: 14px; color: #a1a1a6; margin-top: 2px; }
+    .price-box { text-align: right; }
+    .price { font-size: 36px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+    .delta {
+      display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600;
+      padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.08); font-variant-numeric: tabular-nums;
+    }
+    .up { background: rgba(48,209,88,.16); color: #30d158; }
+    .down { background: rgba(255,69,58,.16); color: #ff453a; }
+    .scrub-bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #a1a1a6; margin-bottom: 8px; }
+    .scrub-bar strong { color: #fff; }
+    .canvas-wrap { width: 100%; height: 320px; cursor: crosshair; touch-action: none; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Stats & News */
+    .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .stat { padding: 15px 17px; border-radius: 15px; }
+    .stat span { font-size: 12px; color: #a1a1a6; display: block; margin-bottom: 5px; }
+    .stat strong { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .news-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 10px; }
+    .news-item {
+      display: block; text-decoration: none; padding: 16px 18px; border-radius: 15px;
+      transition: transform .15s ease, border-color .15s ease;
+    }
+    .news-item:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.25); }
+    .news-meta { font-size: 12px; color: #a1a1a6; margin-bottom: 6px; }
+    .news-meta b { color: #409cff; }
+    .news-title { font-size: 14px; font-weight: 600; color: #f5f5f7; line-height: 1.4; }
+    @media (max-width: 640px) { .cd-box, .price-box { width: 100%; text-align: left; } }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <div class="brand">
+        <div class="logo">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline>
+          </svg>
+        </div>
+        <span>Equities Live</span>
+      </div>
+      <div class="nav-right">
+        <div id="feedPill" class="pill pill-live">● Connecting Feed...</div>
+        <div id="azClock" class="pill">Arizona Time: --:--:-- MST</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="banner panel">
+      <div>
+        <div id="mktBadge" class="badge closed"><span class="dot"></span><span id="mktStatus">Checking Schedule...</span></div>
+        <div class="hours">
+          <div><strong>Regular Session (AZ):</strong> <span id="regHrs">7:30 AM – 2:00 PM MST (Mon–Fri)</span></div>
+          <div><strong>Extended Hours (AZ):</strong> <span id="extHrs">Pre 2:00 AM – 7:30 AM • After 2:00 PM – 6:00 PM MST</span></div>
+        </div>
+      </div>
+      <div class="cd-box">
+        <div id="cdTitle" class="cd-lbl">Next Market Event</div>
+        <div id="cdVal" class="cd-val">--:--:--</div>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <div class="search">
+        <input id="symInput" value="AAPL" placeholder="Enter ticker (e.g. NVDA, TSLA)" />
+        <button id="trackBtn" class="btn">Track</button>
+      </div>
+      <div class="chips">
+        <button class="chip active" data-s="AAPL">AAPL</button>
+        <button class="chip" data-s="NVDA">NVDA</button>
+        <button class="chip" data-s="MSFT">MSFT</button>
+        <button class="chip" data-s="TSLA">TSLA</button>
+        <button class="chip" data-s="SPY">SPY</button>
+        <button class="chip" data-s="AMZN">AMZN</button>
+        <button class="chip" data-s="AMD">AMD</button>
+      </div>
+    </section>
+
+    <section class="chart-card panel">
+      <div class="eq-head">
+        <div>
+          <span id="hSym" class="sym">AAPL</span><span id="hExch" class="exch">US MARKET</span>
+          <div id="hName" class="co-name">Apple Inc.</div>
+        </div>
+        <div class="price-box">
+          <div id="hPrice" class="price">--</div>
+          <div id="hDelta" class="delta">-- (--)</div>
+        </div>
+      </div>
+      <div class="scrub-bar">
+        <div id="readout">Hover or drag across chart to inspect price &amp; volume</div>
+        <div>Green/Red: Price &nbsp;•&nbsp; Dashed: Prev Close &nbsp;•&nbsp; Bars: Volume</div>
+      </div>
+      <div id="cWrap" class="canvas-wrap"><canvas id="chart"></canvas></div>
+    </section>
+
+    <section class="grid-stats">
+      <div class="stat panel"><span>Total Day Volume</span><strong id="sVol">--</strong></div>
+      <div class="stat panel"><span>Latest Bar Volume</span><strong id="sBarVol">--</strong></div>
+      <div class="stat panel"><span>Day High / Low</span><strong id="sHighLow">--</strong></div>
+      <div class="stat panel"><span>Previous Close</span><strong id="sPrev">--</strong></div>
+      <div class="stat panel"><span>52-Week Range</span><strong id="sYear">--</strong></div>
+      <div class="stat panel"><span>Last Trade (AZ MST)</span><strong id="sTime">--</strong></div>
+    </section>
+
+    <section>
+      <h2 style="font-size:19px;font-weight:600;">Latest Important Stock News <span style="font-size:12px;color:#a1a1a6;font-weight:400;">(Arizona MST)</span></h2>
+      <div id="newsBox" class="news-grid"></div>
+    </section>
+  </main>
+
+  <!-- Script 1: Independent Arizona Time & Market Schedule Engine -->
+  <script>
+    function azTime(ms, sec) {
+      try {
+        return new Date(ms).toLocaleTimeString("en-US", {
+          timeZone: "America/Phoenix", hour: "2-digit", minute: "2-digit", second: sec ? "2-digit" : undefined
+        });
+      } catch (e) {
+        return new Date(ms).toTimeString().slice(0, sec ? 8 : 5);
+      }
+    }
+
+    function updateClock() {
+      var now = new Date();
+      document.getElementById("azClock").textContent = "Arizona Time: " + azTime(now.getTime(), true) + " MST";
+
+      function getParts(tz) {
+        var fmt = new Intl.DateTimeFormat("en-US", {
+          timeZone: tz, weekday: "short", hour: "numeric", minute: "numeric", second: "numeric", hour12: false
+        });
+        var out = {};
+        fmt.formatToParts(now).forEach(function (p) { out[p.type] = p.value; });
+        return out;
+      }
+
+      var ny = getParts("America/New_York");
+      var az = getParts("America/Phoenix");
+      var dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+      var day = dayMap[ny.weekday] !== undefined ? dayMap[ny.weekday] : 1;
+      var nyH = parseInt(ny.hour, 10) % 24;
+      var azH = parseInt(az.hour, 10) % 24;
+      var twoHr = ((nyH - azH + 24) % 24) === 2;
+
+      var oStr = twoHr ? "7:30 AM" : "6:30 AM";
+      var cStr = twoHr ? "2:00 PM" : "1:00 PM";
+      var eStr = twoHr ? "6:00 PM" : "5:00 PM";
+      document.getElementById("regHrs").textContent = oStr + " – " + cStr + " MST (Mon–Fri)";
+      document.getElementById("extHrs").textContent = "Pre " + (twoHr ? "2:00 AM" : "1:00 AM") + " – " + oStr + " • After " + cStr + " – " + eStr + " MST";
+
+      var sec = nyH * 3600 + parseInt(ny.minute, 10) * 60 + parseInt(ny.second, 10);
+      var wknd = (day === 0 || day === 6);
+      var badge = document.getElementById("mktBadge");
+      var st = document.getElementById("mktStatus");
+      var cdT = document.getElementById("cdTitle");
+      var rem = 0;
+
+      if (!wknd && sec >= 34200 && sec < 57600) {
+        badge.className = "badge open"; st.textContent = "Market Open • Regular Session"; cdT.textContent = "Closes In (" + cStr + " AZ)"; rem = 57600 - sec;
+      } else if (!wknd && sec >= 14400 && sec < 34200) {
+        badge.className = "badge ext"; st.textContent = "Extended Hours • Pre-Market"; cdT.textContent = "Regular Open In (" + oStr + " AZ)"; rem = 34200 - sec;
+      } else if (!wknd && sec >= 57600 && sec < 72000) {
+        badge.className = "badge ext"; st.textContent = "Extended Hours • After-Hours"; cdT.textContent = "After-Hours Ends In (" + eStr + " AZ)"; rem = 72000 - sec;
+      } else {
+        badge.className = "badge closed"; st.textContent = "Market Closed"; cdT.textContent = "Next Regular Open (" + oStr + " AZ)";
+        var add = (day === 5 && sec >= 72000) ? 3 : (day === 6 ? 2 : ((day === 0 || sec >= 72000) ? 1 : 0));
+        rem = add * 86400 + 34200 - sec;
+      }
+
+      var d = Math.floor(rem / 86400);
+      var h = Math.floor((rem % 86400) / 3600);
+      var m = Math.floor((rem % 3600) / 60);
+      var s = rem % 60;
+      function p2(n) { return String(n).padStart(2, "0"); }
+      document.getElementById("cdVal").textContent = (d > 0 ? d + "d " : "") + p2(h) + ":" + p2(m) + ":" + p2(s);
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+  </script>
+
+  <!-- Script 2: Direct Native-CORS Quote, Chart & News Engine -->
+  <script>
+    var S = { sym: "AAPL", price: 0, prev: 0, bars: [], timer: null, busy: false };
+    var cWrap = document.getElementById("cWrap");
+    var cvs = document.getElementById("chart");
+    var ctx = cvs.getContext("2d");
+    var hoverIdx = null, W = 800, H = 320;
+
+    function num(v) {
+      if (typeof v === "number") return isNaN(v) ? 0 : v;
+      var n = parseFloat(String(v || "").replace(/[^0-9.-]/g, ""));
+      return isNaN(n) ? 0 : n;
+    }
+
+    function fmtVol(n) {
+      if (!n || isNaN(n)) return "--";
+      if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+      if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + "K";
+      return Math.round(n).toLocaleString();
+    }
+
+    function resize() {
+      var r = cWrap.getBoundingClientRect();
+      W = Math.max(r.width || 600, 260);
+      H = Math.max(r.height || 320, 200);
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cvs.width = W * dpr;
+      cvs.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+    window.addEventListener("resize", resize);
+
+    function scrub(clientX) {
+      if (S.bars.length < 2) return;
+      var r = cWrap.getBoundingClientRect();
+      var pW = Math.max(r.width - 74, 10);
+      var x = Math.max(0, Math.min(clientX - r.left - 10, pW));
+      hoverIdx = Math.round((x / pW) * (S.bars.length - 1));
+      var b = S.bars[hoverIdx];
+      if (b) {
+        document.getElementById("readout").innerHTML =
+          "<strong>$" + b.p.toFixed(2) + "</strong> &nbsp;•&nbsp; Vol: <strong>" + b.v.toLocaleString() + "</strong> &nbsp;•&nbsp; " + azTime(b.t, false) + " MST";
+      }
+      draw();
+    }
+    cWrap.addEventListener("mousemove", function (e) { scrub(e.clientX); });
+    cWrap.addEventListener("touchmove", function (e) { if (e.touches[0]) scrub(e.touches[0].clientX); }, { passive: true });
+    cWrap.addEventListener("mouseleave", function () {
+      hoverIdx = null;
+      document.getElementById("readout").textContent = "Hover or drag across chart to inspect price & volume";
+      draw();
+    });
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      var B = S.bars;
+      if (B.length < 2) {
+        ctx.fillStyle = "#a1a1a6";
+        ctx.font = "14px -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Loading intraday price & volume...", W / 2, H / 2);
+        return;
+      }
+      var pL = 10, pR = 64, pT = 16, pB = 24, pW = W - pL - pR, pH = H - pT - pB, prH = pH * 0.74, vH = pH * 0.22;
+      var prices = B.map(function (b) { return b.p; });
+      if (S.prev > 0) prices.push(S.prev);
+      var minP = Math.min.apply(null, prices);
+      var maxP = Math.max.apply(null, prices);
+      var maxV = Math.max.apply(null, B.map(function (b) { return b.v; }).concat([1]));
+      var pad = (maxP - minP || maxP * 0.005) * 0.08;
+      minP -= pad;
+      maxP += pad;
+
+      function gx(i) { return pL + (i / (B.length - 1)) * pW; }
+      function gy(p) { return pT + (1 - (p - minP) / (maxP - minP)) * prH; }
+      var isUp = S.price >= (S.prev || B[0].p);
+      var col = isUp ? "#30d158" : "#ff453a";
+
+      ctx.strokeStyle = "rgba(255,255,255,.06)";
+      ctx.fillStyle = "#8e8e93";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "left";
+      for (var g = 0; g <= 4; g++) {
+        var y = pT + (g / 4) * prH;
+        ctx.beginPath(); ctx.moveTo(pL, y); ctx.lineTo(pL + pW, y); ctx.stroke();
+        ctx.fillText("$" + (maxP - (g / 4) * (maxP - minP)).toFixed(2), pL + pW + 6, y + 4);
+      }
+
+      if (S.prev > 0) {
+        var py = gy(S.prev);
+        if (py >= pT && py <= pT + prH) {
+          ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(255,255,255,.35)";
+          ctx.beginPath(); ctx.moveTo(pL, py); ctx.lineTo(pL + pW, py); ctx.stroke(); ctx.restore();
+        }
+      }
+
+      var bw = Math.max(1.5, Math.min(6, (pW / B.length) * 0.7));
+      for (var i = 0; i < B.length; i++) {
+        var bh = Math.max(2, (B[i].v / maxV) * vH);
+        ctx.fillStyle = (i === 0 || B[i].p >= B[i - 1].p) ? "rgba(48,209,88,.38)" : "rgba(255,69,58,.38)";
+        ctx.fillRect(gx(i) - bw / 2, pT + pH - bh, bw, bh);
+      }
+
+      var grad = ctx.createLinearGradient(0, pT, 0, pT + prH);
+      grad.addColorStop(0, isUp ? "rgba(48,209,88,.28)" : "rgba(255,69,58,.28)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.beginPath(); ctx.moveTo(gx(0), pT + prH);
+      for (var j = 0; j < B.length; j++) ctx.lineTo(gx(j), gy(B[j].p));
+      ctx.lineTo(gx(B.length - 1), pT + prH); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+
+      ctx.beginPath();
+      for (var k = 0; k < B.length; k++) {
+        if (k === 0) ctx.moveTo(gx(k), gy(B[k].p));
+        else ctx.lineTo(gx(k), gy(B[k].p));
+      }
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+
+      ctx.textAlign = "center";
+      [0, Math.floor(B.length * 0.33), Math.floor(B.length * 0.66), B.length - 1].forEach(function (idx) {
+        if (B[idx]) ctx.fillText(azTime(B[idx].t, false), Math.max(pL + 24, Math.min(gx(idx), pL + pW - 24)), H - 6);
+      });
+
+      if (hoverIdx !== null && B[hoverIdx]) {
+        var hx = gx(hoverIdx), hy = gy(B[hoverIdx].p);
+        ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,.35)";
+        ctx.beginPath(); ctx.moveTo(hx, pT); ctx.lineTo(hx, pT + pH); ctx.stroke(); ctx.restore();
+        ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+      }
+    }
+
+    function getJson(url, ms) {
+      var ctrl = new AbortController();
+      var t = setTimeout(function () { ctrl.abort(); }, ms || 7000);
+      return fetch(url, { signal: ctrl.signal }).then(function (r) {
+        clearTimeout(t);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      });
+    }
+
+    function parseCnbcTime(bar) {
+      if (bar.tradeTimeinMills && Number(bar.tradeTimeinMills) > 0) return Number(bar.tradeTimeinMills);
+      var s = String(bar.tradeTime || "");
+      if (s.length >= 12) {
+        var iso = s.slice(0,4) + "-" + s.slice(4,6) + "-" + s.slice(6,8) + "T" + s.slice(8,10) + ":" + s.slice(10,12) + ":" + (s.slice(12,14) || "00") + "-05:00";
+        var d = Date.parse(iso);
+        if (!isNaN(d)) return d;
+      }
+      return Date.now();
+    }
+
+    function fetchCnbcLive(sym) {
+      var qUrl = "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=" + encodeURIComponent(sym) + "&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1";
+      var c1Url = "https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol=" + encodeURIComponent(sym);
+      var c5Url = "https://ts-api.cnbc.com/harmony/app/charts/5D.json?symbol=" + encodeURIComponent(sym);
+
+      return Promise.all([
+        getJson(qUrl, 7000),
+        getJson(c1Url, 7000).catch(function () { return null; })
+      ]).then(async function (res) {
+        var q = res[0] && res[0].FormattedQuoteResult && res[0].FormattedQuoteResult.FormattedQuote && res[0].FormattedQuoteResult.FormattedQuote[0];
+        if (!q || !q.last) throw new Error("No CNBC quote");
+
+        var rawBars = (res[1] && res[1].barData && res[1].barData.priceBars) || [];
+        if (rawBars.length < 2) {
+          var c5 = await getJson(c5Url, 7000).catch(function () { return null; });
+          rawBars = (c5 && c5.barData && c5.barData.priceBars) || rawBars;
+        }
+
+        var bars = rawBars.map(function (b) {
+          return { t: parseCnbcTime(b), p: num(b.close), v: num(b.volume) };
+        }).filter(function (b) { return b.p > 0; });
+
+        var price = num(q.last);
+        var prev = num(q.previous_day_closing) || (price - num(q.change));
+        return {
+          symbol: q.symbol || sym,
+          exchange: q.exchange || "US MARKET",
+          name: q.name || sym,
+          price: price,
+          prev: prev,
+          high: num(q.high) || price,
+          low: num(q.low) || price,
+          yearHigh: num(q.yrhiprice),
+          yearLow: num(q.yrloprice),
+          volume: num(q.volume),
+          timeMs: bars.length ? bars[bars.length - 1].t : Date.now(),
+          bars: bars
+        };
+      });
+    }
+
+    function fetchStooqProxy(sym) {
+      var qUrl = "https://stooq.com/q/l/?s=" + sym.toLowerCase() + ".us&f=sd2t2ohlcv&h&e=csv";
+      var hUrl = "https://stooq.com/q/d/l/?s=" + sym.toLowerCase() + ".us&i=d";
+      var wrap = function (u) { return "https://api.allorigins.win/raw?url=" + encodeURIComponent(u); };
+      return Promise.all([
+        fetch(wrap(qUrl)).then(function (r) { return r.text(); }),
+        fetch(wrap(hUrl)).then(function (r) { return r.text(); }).catch(function () { return ""; })
+      ]).then(function (txt) {
+        var cols = txt[0].trim().split("\n")[1].split(",");
+        var close = num(cols[6]);
+        if (!close) throw new Error("No Stooq");
+        var lines = txt[1].trim().split("\n").slice(-30);
+        var bars = [];
+        for (var i = 1; i < lines.length; i++) {
+          var c = lines[i].split(",");
+          var p = num(c[4]);
+          if (p > 0) bars.push({ t: Date.parse(c[0] + "T14:00:00-07:00"), p: p, v: num(c[5]) });
+        }
+        var prev = bars.length >= 2 ? bars[bars.length - 2].p : (num(cols[3]) || close);
+        return {
+          symbol: sym, exchange: "US EQUITY", name: sym,
+          price: close, prev: prev, high: num(cols[4]) || close, low: num(cols[5]) || close,
+          yearHigh: 0, yearLow: 0, volume: num(cols[7]), timeMs: Date.now(), bars: bars
+        };
+      });
+    }
+
+    function loadNews(sym) {
+      var box = document.getElementById("newsBox");
+      box.innerHTML = '<div class="news-item panel"><div class="news-title" style="color:#a1a1a6;">Loading latest headlines for ' + sym + '...</div></div>';
+
+      var gRss = "https://news.google.com/rss/search?q=" + encodeURIComponent(sym + " stock") + "&hl=en-US&gl=US&ceid=US:en";
+      var yRss = "https://feeds.finance.yahoo.com/rss/2.0/headline?s=" + encodeURIComponent(sym) + "&region=US&lang=en-US";
+
+      var pGoogle = getJson("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(gRss), 7000);
+      var pYahoo = getJson("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(yRss), 7000);
+
+      Promise.allSettled([pGoogle, pYahoo]).then(function (res) {
+        var items = [];
+        res.forEach(function (r) {
+          if (r.status === "fulfilled" && r.value && Array.isArray(r.value.items)) {
+            items = items.concat(r.value.items);
+          }
+        });
+
+        var seen = {};
+        var unique = items.filter(function (it) {
+          if (!it.title || seen[it.title]) return false;
+          seen[it.title] = true;
+          return true;
+        }).slice(0, 6);
+
+        if (!unique.length) {
+          box.innerHTML = '<div class="news-item panel"><div class="news-title">No recent headlines found for ' + sym + '</div></div>';
+          return;
+        }
+
+        box.innerHTML = unique.map(function (n) {
+          var ms = Date.parse(n.pubDate);
+          var tStr = isNaN(ms) ? "" : " • " + azTime(ms, false) + " MST";
+          var pub = (n.author || (n.title.indexOf(" - ") > -1 ? n.title.split(" - ").pop() : "Market News"));
+          return '<a class="news-item panel" href="' + n.link + '" target="_blank" rel="noopener">' +
+            '<div class="news-meta"><b>' + pub + '</b>' + tStr + '</div>' +
+            '<div class="news-title">' + n.title + '</div></a>';
+        }).join("");
+      });
+    }
+
+    function loadQuote(sym, silent) {
+      if (S.busy && silent) return;
+      S.busy = true;
+      if (!silent) {
+        document.getElementById("hSym").textContent = sym;
+        document.getElementById("hName").textContent = "Fetching live quote...";
+      }
+
+      fetchCnbcLive(sym).catch(function () { return fetchStooqProxy(sym); }).then(function (d) {
+        S.busy = false;
+        S.bars = d.bars;
+        S.price = d.price;
+        S.prev = d.prev;
+
+        document.getElementById("hSym").textContent = d.symbol;
+        document.getElementById("hExch").textContent = d.exchange;
+        document.getElementById("hName").textContent = d.name;
+        document.getElementById("hPrice").textContent = "$" + d.price.toFixed(2);
+
+        var diff = d.price - d.prev;
+        var pct = d.prev ? (diff / d.prev) * 100 : 0;
+        var sg = diff >= 0 ? "+" : "";
+        var dEl = document.getElementById("hDelta");
+        dEl.textContent = sg + "$" + diff.toFixed(2) + " (" + sg + pct.toFixed(2) + "%)";
+        dEl.className = "delta " + (diff >= 0 ? "up" : "down");
+
+        var lastB = d.bars.length ? d.bars[d.bars.length - 1] : null;
+        document.getElementById("sVol").textContent = fmtVol(d.volume);
+        document.getElementById("sBarVol").textContent = lastB ? lastB.v.toLocaleString() : "--";
+        document.getElementById("sHighLow").textContent = "$" + d.high.toFixed(2) + " / $" + d.low.toFixed(2);
+        document.getElementById("sPrev").textContent = "$" + d.prev.toFixed(2);
+        document.getElementById("sYear").textContent = (d.yearLow && d.yearHigh)
+          ? "$" + d.yearLow.toFixed(2) + " – $" + d.yearHigh.toFixed(2)
+          : "$" + d.low.toFixed(2) + " – $" + d.high.toFixed(2);
+        document.getElementById("sTime").textContent = azTime(d.timeMs, true);
+
+        var fp = document.getElementById("feedPill");
+        fp.textContent = "● Live Feed (5s Auto-Refresh)";
+        fp.className = "pill pill-live";
+        draw();
+      }).catch(function () {
+        S.busy = false;
+        var fp = document.getElementById("feedPill");
+        fp.textContent = "● Retrying Feed...";
+        fp.className = "pill pill-warn";
+        if (!silent) document.getElementById("hName").textContent = "Unable to load " + sym + " — check ticker or connection";
+      });
+    }
+
+    function start(raw) {
+      var sym = (raw || document.getElementById("symInput").value || "AAPL").trim().toUpperCase().replace(/[^A-Z0-9.-]/g, "");
+      if (!sym) return;
+      S.sym = sym;
+      S.busy = false;
+      document.getElementById("symInput").value = sym;
+      document.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("active", c.dataset.s === sym); });
+
+      clearInterval(S.timer);
+      loadQuote(sym, false);
+      loadNews(sym);
+      S.timer = setInterval(function () { loadQuote(S.sym, true); }, 5000);
+    }
+
+    document.getElementById("trackBtn").onclick = function () { start(); };
+    document.getElementById("symInput").onkeydown = function (e) { if (e.key === "Enter") start(); };
+    document.querySelectorAll(".chip").forEach(function (c) { c.onclick = function () { start(c.dataset.s); }; });
+
+    resize();
+    start("AAPL");
+  </script>
+</body>
+</html>
