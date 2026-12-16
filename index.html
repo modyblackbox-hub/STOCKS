@@ -189,7 +189,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <h2 style="font-size:21px;font-weight:700;letter-spacing:-.02em;">Gamma Exposure (GEX) Profile</h2>
-            <span id="gexBadge" class="badge closed" style="margin-bottom:0;">Loading Chain...</span>
+            <span id="gexBadge" class="badge closed" style="margin-bottom:0;">Loading...</span>
           </div>
           <div id="gexInfo" class="sub">Dealer gamma hedging map • Call Wall, Put Wall &amp; Zero Gamma Flip</div>
         </div>
@@ -246,7 +246,6 @@
       return s + "$" + (a >= 1e9 ? (a/1e9).toFixed(2)+"B" : a >= 1e6 ? (a/1e6).toFixed(1)+"M" : a >= 1e3 ? (a/1e3).toFixed(1)+"K" : a.toFixed(0));
     };
 
-    /* Better CORS proxies (cors.dev handles larger responses better) */
     const PROXIES = [
       u => `https://proxy.cors.dev/${u}`,
       u => `https://corsproxy.io/?${encodeURIComponent(u)}`,
@@ -254,7 +253,7 @@
       u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
     ];
 
-    async function getJson(url, ms = 15000) {
+    async function getJson(url, ms = 12000) {
       const tryFetch = async (target) => {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), ms);
@@ -269,15 +268,11 @@
           throw e;
         }
       };
-
-      // try direct first
       try { return await tryFetch(url); } catch (_) {}
-
-      // then proxies
       for (const proxy of PROXIES) {
         try { return await tryFetch(proxy(url)); } catch (_) {}
       }
-      throw new Error("All fetch attempts failed for " + url);
+      throw new Error("All fetch attempts failed");
     }
 
     function updateClock() {
@@ -444,6 +439,7 @@
           const sq = Math.sqrt(T), d1 = (Math.log(spot / o.k) + (0.043 + 0.5 * o.iv * o.iv) * T) / (o.iv * sq);
           gm = Math.exp(-0.5 * d1 * d1) / (Math.sqrt(2 * Math.PI) * spot * o.iv * sq);
         }
+        if (!gm) gm = 0.01;
         const raw = gm * o.oi * spot * spot;
         const sgn = o.cp === "C" ? raw : -raw;
         sMap[o.k] ??= { k: o.k, net: 0, cg: 0, pg: 0, coi: 0, poi: 0 };
@@ -518,7 +514,7 @@
     function drawGex() {
       gCtx.clearRect(0, 0, GW, GH);
       const list = visGex();
-      if (!list.length) { gCtx.fillStyle = "#a1a1a6"; gCtx.font = "14px sans-serif"; gCtx.textAlign = "center"; gCtx.fillText("Loading CBOE options chain & GEX profile...", GW/2, GH/2); return; }
+      if (!list.length) { gCtx.fillStyle = "#a1a1a6"; gCtx.font = "14px sans-serif"; gCtx.textAlign = "center"; gCtx.fillText("Loading options chain & GEX profile...", GW/2, GH/2); return; }
       const pL = 58, pR = 16, pT = 22, pB = 28, pW = GW - pL - pR, pH = GH - pT - pB, zY = pT + pH * 0.5, hH = pH * 0.5;
       let maxP = 1, maxN = 1;
       list.forEach(d => { maxP = Math.max(maxP, d.cg, d.net); maxN = Math.max(maxN, Math.abs(d.pg), Math.abs(d.net)); });
@@ -616,75 +612,110 @@
         const fp = document.getElementById("feedPill");
         fp.textContent = "● Retrying Feed...";
         fp.className = "pill pill-warn";
-        if (!silent) document.getElementById("hName").textContent = `Unable to load ${sym} — check ticker or try again`;
+        if (!silent) document.getElementById("hName").textContent = `Unable to load ${sym}`;
       } finally {
         S.busy = false;
       }
     }
 
     async function loadGex(sym) {
-      document.getElementById("gexInfo").textContent = `Fetching CBOE options chain for ${sym}...`;
-      document.getElementById("gexBadge").textContent = "LOADING CHAIN...";
+      document.getElementById("gexInfo").textContent = `Fetching options chain for ${sym}...`;
+      document.getElementById("gexBadge").textContent = "LOADING...";
       document.getElementById("gexBadge").className = "badge closed";
 
-      const root = ({ SPX: "_SPX", NDX: "_NDX", VIX: "_VIX", RUT: "_RUT" }[sym]) || sym;
-      const url = `https://cdn.cboe.com/api/global/delayed_quotes/options/${root}.json`;
-
+      // 1) Try CBOE first
       try {
-        const j = await getJson(url, 25000);   // longer timeout for big chain
+        const root = ({ SPX: "_SPX", NDX: "_NDX", VIX: "_VIX", RUT: "_RUT" }[sym]) || sym;
+        const url = `https://cdn.cboe.com/api/global/delayed_quotes/options/${root}.json`;
+        const j = await getJson(url, 18000);
         const raw = j?.data?.options || j?.options || [];
-        if (!raw.length) throw new Error("empty chain");
+        if (raw.length > 50) {
+          S.opts = parseCboe(raw);
+          if (S.opts.length > 20) {
+            document.getElementById("gexInfo").textContent = `Loaded ${S.opts.length.toLocaleString()} CBOE contracts • Call Wall, Put Wall & Zero Gamma`;
+            calcGex();
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn("CBOE failed, trying Yahoo fallback...", e);
+      }
 
-        if (!S.price && j?.data?.current_price) S.price = num(j.data.current_price);
+      // 2) Yahoo Finance fallback
+      try {
+        const yUrl = `https://query1.finance.yahoo.com/v7/finance/options/${sym}`;
+        const yj = await getJson(yUrl, 12000);
+        const result = yj?.optionChain?.result?.[0];
+        if (!result) throw new Error("no yahoo data");
 
-        S.opts = raw.map(r => {
-          let o = (r.option || "").toUpperCase();
-          if (o.length < 15) return null;
+        if (!S.price && result.quote?.regularMarketPrice) {
+          S.price = num(result.quote.regularMarketPrice);
+        }
 
-          // More robust OCC-style parsing (handles prefixes like B1SPY...)
-          const match = o.match(/([CP])(\d{8})$/);
-          if (!match) return null;
-
-          const cp = match[1];
-          const k = parseInt(match[2], 10) / 1000;
-          if (isNaN(k) || k <= 0) return null;
-
-          // Extract expiry (YYMMDD) — usually 6 digits before the C/P
-          const before = o.slice(0, o.length - 9);
-          const expMatch = before.match(/(\d{6})$/);
-          if (!expMatch) return null;
-
-          const yymmdd = expMatch[1];
-          const exp = `20${yymmdd.slice(0,2)}-${yymmdd.slice(2,4)}-${yymmdd.slice(4,6)}`;
-          const expMs = Date.parse(exp + "T16:00:00-05:00");
-          if (isNaN(expMs)) return null;
-
-          return {
-            exp,
-            expMs,
-            cp,
-            k,
-            oi: num(r.open_interest),
-            gamma: num(r.gamma),
-            iv: num(r.iv)
-          };
-        }).filter(Boolean);
-
-        // Keep only contracts with open interest to speed up calculation
-        S.opts = S.opts.filter(o => o.oi > 0);
-
-        document.getElementById("gexInfo").textContent =
-          `Loaded ${S.opts.length.toLocaleString()} option contracts with OI • Call Wall, Put Wall & Zero Gamma Flip`;
+        S.opts = parseYahoo(result);
+        document.getElementById("gexInfo").textContent = `Loaded ${S.opts.length.toLocaleString()} Yahoo contracts (nearest expiries) • GEX available`;
         calcGex();
       } catch (e) {
-        console.warn("GEX error:", e);
+        console.warn("Yahoo also failed:", e);
         S.opts = [];
         S.gex = null;
-        document.getElementById("gexInfo").textContent = `Options chain unavailable for ${sym} (proxy/size limit)`;
+        document.getElementById("gexInfo").textContent = `Options chain unavailable for ${sym}`;
         document.getElementById("gexBadge").textContent = "UNAVAILABLE";
         document.getElementById("gexBadge").className = "badge closed";
         drawGex();
       }
+    }
+
+    function parseCboe(raw) {
+      return raw.map(r => {
+        let o = (r.option || "").toUpperCase();
+        if (o.length < 15) return null;
+        const match = o.match(/([CP])(\d{8})$/);
+        if (!match) return null;
+        const cp = match[1];
+        const k = parseInt(match[2], 10) / 1000;
+        if (isNaN(k) || k <= 0) return null;
+        const before = o.slice(0, o.length - 9);
+        const expMatch = before.match(/(\d{6})$/);
+        if (!expMatch) return null;
+        const yymmdd = expMatch[1];
+        const exp = `20${yymmdd.slice(0,2)}-${yymmdd.slice(2,4)}-${yymmdd.slice(4,6)}`;
+        const expMs = Date.parse(exp + "T16:00:00-05:00");
+        if (isNaN(expMs)) return null;
+        return {
+          exp, expMs, cp, k,
+          oi: num(r.open_interest),
+          gamma: num(r.gamma),
+          iv: num(r.iv)
+        };
+      }).filter(o => o && o.oi > 0);
+    }
+
+    function parseYahoo(result) {
+      const opts = [];
+      const options = result.options || [];
+      for (const expBlock of options) {
+        const expMs = (expBlock.expirationDate || 0) * 1000;
+        if (!expMs) continue;
+        const d = new Date(expMs);
+        const exp = d.toISOString().slice(0, 10);
+
+        const add = (list, cp) => {
+          for (const c of (list || [])) {
+            const k = num(c.strike);
+            const oi = num(c.openInterest);
+            if (k <= 0 || oi <= 0) continue;
+            opts.push({
+              exp, expMs, cp, k, oi,
+              gamma: num(c.gamma) || 0,
+              iv: num(c.impliedVolatility) || 0
+            });
+          }
+        };
+        add(expBlock.calls, "C");
+        add(expBlock.puts, "P");
+      }
+      return opts;
     }
 
     async function loadNews(sym) {
